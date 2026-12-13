@@ -2,7 +2,7 @@
 """Import pinned yomiyasu files, validate the portable bundle, and build its ZIP.
 
 Default/--check is offline. --write explicitly imports the reviewed upstream
-snapshot and applies the v0.5.0 migration. No dependency installation or LLM calls.
+snapshot and refreshes the writing skill wrappers. No dependency installation or LLM calls.
 """
 from __future__ import annotations
 
@@ -22,7 +22,9 @@ from update_hallmark import validate as validate_hallmark
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugins/portable-agent-skills"
 SKILLS = PLUGIN / "skills"
-VERSION = "0.6.1"
+VERSION = "0.7.0"
+ENTRYPOINTS_EXTRA = {"i-have-adhd", "hallmark", "imozuru", "skill-authoring"}
+AUTHORING_FILES = {"SKILL.md", "LICENSE", "references/basis.md", "templates/check.md"}
 UPSTREAM = "nanaism/yomiyasu"
 COMMIT = "8dc47e2594dc63f3dc37cd2c36eaf549e54b4678"
 FILES = {
@@ -45,6 +47,7 @@ DESCRIPTIONS = {
     "natural-japanese": "日本語の新規文書を要件・素材・文字起こしから作成する依頼、自然さの診断・採点のみの依頼、文体プロファイルの作成、またはnatural-japaneseを明示した依頼に使用する。既存の日本語本文を読みやすく推敲する通常の依頼はyomiyasuへ渡し、同じ文章に自動で重ね掛けしない。",
     "yomiyasu": "既存の日本語本文を読みやすく推敲する、AIっぽさをなくす、自然な日本語に直す依頼、またはyomiyasu・よみやすを明示した依頼に使用する。主張・比重・断定の強さ・文の働きを保って書き直す。元の本文がなく要件や素材から新規文書を作る依頼、診断・採点のみ、文体プロファイル作成はnatural-japaneseへ渡す。",
 }
+EXPECTED_SKILLS = set(DESCRIPTIONS) | ENTRYPOINTS_EXTRA
 COMMON = """
 ## Selection and execution
 
@@ -63,10 +66,10 @@ EXTRA = {
     "natural-japanese": "\nFor the no-execution fallback, read `references/manual-checklist.md`. Keep scoring/diagnosis read-only unless a rewrite is requested. Do not substitute a fabricated numeric score for an unavailable check.\n",
     "yomiyasu": "\nRead `references/gemini-syntax.md` and the applicable file under `references/domains/` (tech, business, or essay). The unchanged upstream meaning-preservation rules take precedence over stylistic suggestions in those references. For manual review, compare claims, emphasis, certainty, sentence function, and implications before and after editing. Linter findings are suggestions, not proof of authorship or permission to change technical meaning. Keep the upstream maximum of two correction attempts when lint is used. After rewriting, follow upstream Step 4 with `scripts/yomiyasu_diff.py` when execution is available, or perform its manual comparison. Preserve register, actors, conditions, logical relations, and sentence function. Diff findings are review candidates; make at most one correction and do not repeat the diff loop.\n",
 }
-README_SECTION = """
+README_SECTION = f"""
 ## Writing-skill selection and yomiyasu source
 
-Portable Agent Skills v0.5.0 contains three writing-skill entrypoints and the separately invoked i-have-adhd formatting and Hallmark UI audit skills. Explicit skill names override these defaults:
+Portable Agent Skills v{VERSION} includes three writing skills. For writing tasks, explicit skill names override these defaults:
 
 | Task | Default skill |
 | --- | --- |
@@ -77,13 +80,13 @@ Portable Agent Skills v0.5.0 contains three writing-skill entrypoints and the se
 
 The target text determines the language. Japanese instructions asking to edit English still select Humanizer. Do not translate mixed-language text implicitly. Do not apply multiple writing skills to the same passage automatically. An explicit comparison uses separate copies of the original; sequential processing requires an explicit request.
 
-Each `skills/<name>/SKILL.md` is a thin, local routing and host-compatibility wrapper. The complete upstream instructions are preserved byte-for-byte beside it as `upstream.md`, with the original support-file paths intact. These instructions guide host selection; they are not a deterministic runtime router, and host behavior still needs a smoke test after plugin refresh.
+Each of these three writing skills has a `skills/<name>/SKILL.md` that serves as a thin, local routing and host-compatibility wrapper. The complete upstream instructions are preserved byte-for-byte beside it as `upstream.md`, with the original support-file paths intact. These instructions guide host selection; they are not a deterministic runtime router, and host behavior still needs a smoke test after plugin refresh.
 
 `skills/yomiyasu/` includes the runtime files from [nanaism/yomiyasu](https://github.com/nanaism/yomiyasu), pinned to release v1.0.7, commit `8dc47e2594dc63f3dc37cd2c36eaf549e54b4678`. Its MIT license and `SOURCE.json` record attribution and upstream Git blob hashes. Only the entrypoint instructions, runtime references, linter, diff checker, and license are included; upstream plugin manifests, duplicate skill directories, marketing assets, and development corpora are excluded.
 
 Yomiyasu v1.0.7's Python linter and diff checker use the standard library. When script execution is unavailable, review manually using the bundled instructions; do not report a linter pass or numeric score. Meaning preservation takes precedence over stylistic warnings. No MCP dependency or paid external-agent call is added.
 
-Validate offline with `python scripts/update_portable_skills.py --check`. Build the upload archive with `python scripts/update_portable_skills.py --check --zip dist/portable-agent-skills-v0.5.0.zip`. Only an explicit `--write` imports the pinned upstream files; review the commit and hashes before changing that pin. The ZIP has `plugin.json` at its root. GitHub updates do not refresh an installed ChatGPT snapshot: update the existing Portable Agent Skills plugin with the new ZIP, then start a new chat.
+Validate offline with `python scripts/update_portable_skills.py --check`. Build the upload archive with `python scripts/update_portable_skills.py --check --zip dist/portable-agent-skills-v{VERSION}.zip`. Only an explicit `--write` imports the pinned upstream files; review the commit and hashes before changing that pin. The ZIP has `plugin.json` at its root. GitHub updates do not refresh an installed ChatGPT snapshot: update the existing Portable Agent Skills plugin with the new ZIP, then start a new chat.
 """
 
 
@@ -140,14 +143,14 @@ def migrate() -> None:
     for name in DESCRIPTIONS:
         (SKILLS / name / "SKILL.md").write_text(wrapper(name), encoding="utf-8")
     write_json(SKILLS / "yomiyasu/SOURCE.json", origin())
-    description = "Portable skills for Chat, Work, and Codex: Humanizer, Natural Japanese, yomiyasu, optional i-have-adhd formatting, and explicit Hallmark UI audits."
+    description = "Portable skills for Chat, Work, and Codex: skill-authoring, Humanizer, Natural Japanese, yomiyasu, imozuru research, i-have-adhd formatting, and Hallmark UI audits."
     for relative in ("plugin.json", ".codex-plugin/plugin.json"):
         path = PLUGIN / relative
         manifest = json.loads(path.read_text(encoding="utf-8"))
         manifest.update(version=VERSION, description=description)
         if "interface" in manifest:
-            manifest["interface"]["longDescription"] = "Three writing skills with language- and task-specific selection, optional i-have-adhd formatting, and explicit read-only Hallmark UI audits."
-            manifest["interface"]["defaultPrompt"] = "Choose one bundled writing skill for the target text and task. Honor an explicit skill name; otherwise use yomiyasu for existing Japanese prose, natural-japanese for new Japanese documents or diagnosis, and humanizer for non-Japanese prose. Do not automatically chain skills. Invoke i-have-adhd and Hallmark only when explicitly requested."
+            manifest["interface"]["longDescription"] = "Create and evaluate agent skills with skill-authoring, edit prose, trace sources with imozuru, or explicitly request i-have-adhd formatting or a read-only Hallmark UI audit."
+            manifest["interface"]["defaultPrompt"] = "Honor an explicit skill name. Use skill-authoring to create, revise, or evaluate an agent skill. For writing tasks, use yomiyasu for existing Japanese prose, natural-japanese for new Japanese documents or diagnosis, and humanizer for non-Japanese prose. Do not automatically chain skills. Invoke i-have-adhd and Hallmark only when explicitly requested."
         write_json(path, manifest)
     path = ROOT / "README.md"
     text = path.read_text(encoding="utf-8")
@@ -179,15 +182,28 @@ def validate() -> None:
     require(json.loads((SKILLS / "yomiyasu/SOURCE.json").read_text(encoding="utf-8")) == origin(), "Invalid provenance")
     checks += 1
     entries = sorted(path.parent.name for path in SKILLS.rglob("SKILL.md"))
-    require(entries == sorted([*DESCRIPTIONS, "i-have-adhd", "hallmark", "imozuru"]), f"Unexpected/duplicate skill entrypoints: {entries}")
+    require(entries == sorted(EXPECTED_SKILLS), f"Unexpected/duplicate skill entrypoints: {entries}")
     checks += 1
+    authoring = SKILLS / "skill-authoring"
+    actual = {path.relative_to(authoring).as_posix() for path in authoring.rglob("*") if path.is_file()}
+    require(actual == AUTHORING_FILES, f"Unexpected skill-authoring files: {actual ^ AUTHORING_FILES}")
+    guide = (authoring / "SKILL.md").read_text(encoding="utf-8")
+    sections = guide.split("---\n", 2)
+    require(len(sections) == 3 and not sections[0] and bool(sections[2].strip()), "Invalid skill-authoring guide")
+    frontmatter = sections[1].splitlines()
+    require("name: skill-authoring" in frontmatter and "license: MIT" in frontmatter, "Invalid skill-authoring metadata")
+    require((authoring / "LICENSE").read_text(encoding="utf-8").startswith("MIT License\n"), "Missing MIT license")
+    checks += 4
+    for relative in ("references/basis.md", "templates/check.md"):
+        require(f"]({relative})" in guide and (authoring / relative).stat().st_size > 0, f"Invalid reference: {relative}")
+        checks += 1
     for name in DESCRIPTIONS:
         require((SKILLS / name / "SKILL.md").read_text(encoding="utf-8") == wrapper(name), f"Routing wrapper mismatch: {name}")
         checks += 1
     for relative in ("plugin.json", ".codex-plugin/plugin.json"):
         value = json.loads((PLUGIN / relative).read_text(encoding="utf-8"))
         require(value["name"] == "portable-agent-skills" and value["version"] == VERSION, f"Invalid manifest: {relative}")
-        require("yomiyasu" in value["description"], f"Missing yomiyasu in {relative}")
+        require(all(name in value["description"] for name in ("yomiyasu", "skill-authoring")), f"Missing skill in {relative}")
         checks += 1
     for path in (PLUGIN / "LICENSE", SKILLS / "natural-japanese/LICENSE", SKILLS / "natural-japanese/references/manual-checklist.md"):
         require(path.is_file() and path.stat().st_size > 0, f"Missing support file: {path}")
@@ -237,7 +253,11 @@ def package(output: Path) -> None:
             archive.write(path, path.relative_to(PLUGIN).as_posix())
     with zipfile.ZipFile(output) as archive:
         require("plugin.json" in archive.namelist(), "Plugin manifest is not at ZIP root")
-        require(sum(name.endswith("/SKILL.md") for name in archive.namelist()) == 6, "Wrong skill count in ZIP")
+        entries = sorted(name for name in archive.namelist() if name.endswith("/SKILL.md"))
+        require(entries == sorted(f"skills/{name}/SKILL.md" for name in EXPECTED_SKILLS), "Wrong skills in ZIP")
+        for relative in AUTHORING_FILES:
+            name = f"skills/skill-authoring/{relative}"
+            require(archive.read(name) == (PLUGIN / name).read_bytes(), f"ZIP mismatch: {name}")
         require(archive.testzip() is None, "Corrupt ZIP")
     print(f"ZIP: {output.name}; SHA256: {hashlib.sha256(output.read_bytes()).hexdigest()}")
 
@@ -245,7 +265,7 @@ def package(output: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--write", action="store_true", help="Import the pinned snapshot and apply v0.5.0")
+    mode.add_argument("--write", action="store_true", help="Import the pinned snapshot and refresh the writing skill wrappers")
     mode.add_argument("--check", action="store_true", help="Validate offline (default)")
     parser.add_argument("--zip", type=Path, help="Build the plugin archive after validation")
     args = parser.parse_args()

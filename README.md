@@ -1,6 +1,6 @@
 # Agent Skill Marketplace
 
-The **Personal** marketplace contains two independently installable plugins: **Portable Agent Skills** and **External Agents** for Chat, Work, and Codex. **Portable Agent Skills** bundles **Humanizer**, **Natural Japanese**, and **yomiyasu** without an MCP dependency. Install or select the plugin, then describe the task; the host uses the request intent and skill descriptions to choose the appropriate skill. ChatGPT may show only the plugin in its picker, so individual skill entries are not guaranteed. GitHub is the source of truth; installed plugins are snapshots that need refreshing after updates.
+The **Personal** marketplace contains two independently installable plugins: **Portable Agent Skills** and **External Agents** for Chat, Work, and Codex. **Portable Agent Skills** includes [skill-authoring](#skill-authoring), three writing skills, imozuru research, optional formatting, and UI audits without an MCP dependency. Install or select the plugin, then describe the task; the host uses the request intent and skill descriptions to choose the appropriate skill. ChatGPT may show only the plugin in its picker, so individual skill entries are not guaranteed. GitHub is the source of truth; installed plugins are snapshots that need refreshing after updates.
 
 **External Agents** adds `ask-claude`, `design-review`, `x-research`, and `ask-external-agent`. They share one authenticated MCP tool, `call_external_agent`, with registry-controlled routing, selection and privacy. Its separate local service requires setup; installing the plugin does not start or deploy the backend. See [setup and architecture](docs/external-agents.md) and [verification status](docs/external-agents-verification.md). Paid calls are disabled by default.
 
@@ -11,6 +11,7 @@ The **Personal** marketplace contains two independently installable plugins: **P
 - `services/external-agents/`: the gateway, registry, provider adapters, mock tests and local setup CLI.
 - `plugins/portable-agent-skills/plugin.json`: the portable plugin manifest.
 - `plugins/portable-agent-skills/.codex-plugin/plugin.json`: the Codex compatibility manifest and plugin display name.
+- `plugins/portable-agent-skills/skills/skill-authoring/`: the skill creation and evaluation guide, comparison template, sources, and its own MIT license.
 - `plugins/portable-agent-skills/skills/humanizer/SKILL.md`: the Humanizer routing wrapper; `upstream.md` preserves the original instructions.
 - `plugins/portable-agent-skills/skills/natural-japanese/`: the Natural Japanese skill and its required support files.
 - `plugins/portable-agent-skills/LICENSE`: the Humanizer upstream MIT license.
@@ -44,7 +45,7 @@ The ChatGPT upload is a snapshot. Pushing GitHub changes does not update that cl
 
 ## Writing-skill selection and yomiyasu source
 
-Portable Agent Skills v0.6.1 contains three writing-skill entrypoints and the separately invoked i-have-adhd formatting and Hallmark UI audit skills. Explicit skill names override these defaults:
+Portable Agent Skills v0.7.0 includes three writing skills. For writing tasks, explicit skill names override these defaults:
 
 | Task | Default skill |
 | --- | --- |
@@ -55,13 +56,13 @@ Portable Agent Skills v0.6.1 contains three writing-skill entrypoints and the se
 
 The target text determines the language. Japanese instructions asking to edit English still select Humanizer. Do not translate mixed-language text implicitly. Do not apply multiple writing skills to the same passage automatically. An explicit comparison uses separate copies of the original; sequential processing requires an explicit request.
 
-Each `skills/<name>/SKILL.md` is a thin, local routing and host-compatibility wrapper. The complete upstream instructions are preserved byte-for-byte beside it as `upstream.md`, with the original support-file paths intact. These instructions guide host selection; they are not a deterministic runtime router, and host behavior still needs a smoke test after plugin refresh.
+Each of these three writing skills has a `skills/<name>/SKILL.md` that serves as a thin, local routing and host-compatibility wrapper. The complete upstream instructions are preserved byte-for-byte beside it as `upstream.md`, with the original support-file paths intact. These instructions guide host selection; they are not a deterministic runtime router, and host behavior still needs a smoke test after plugin refresh.
 
 `skills/yomiyasu/` includes the runtime files from [nanaism/yomiyasu](https://github.com/nanaism/yomiyasu), pinned to release v1.0.7, commit `8dc47e2594dc63f3dc37cd2c36eaf549e54b4678`. Its MIT license and `SOURCE.json` record attribution and upstream Git blob hashes. Only the entrypoint instructions, runtime references, linter, diff checker, and license are included; upstream plugin manifests, duplicate skill directories, marketing assets, and development corpora are excluded.
 
 Yomiyasu v1.0.7's Python linter and diff checker use the standard library. When script execution is unavailable, review manually using the bundled instructions; do not report a linter pass or numeric score. Meaning preservation takes precedence over stylistic warnings. No MCP dependency or paid external-agent call is added.
 
-Validate offline with `python scripts/update_portable_skills.py --check`. Build the upload archive with `python scripts/update_portable_skills.py --check --zip dist/portable-agent-skills-v0.6.1.zip`. Only an explicit `--write` imports the pinned upstream files; review the commit and hashes before changing that pin. The ZIP has `plugin.json` at its root. GitHub updates do not refresh an installed ChatGPT snapshot: update the existing Portable Agent Skills plugin with the new ZIP, then start a new chat.
+Validate offline with `python scripts/update_portable_skills.py --check`. Build the upload archive with `python scripts/update_portable_skills.py --check --zip dist/portable-agent-skills-v0.7.0.zip`. Only an explicit `--write` imports the pinned upstream files; review the commit and hashes before changing that pin. The ZIP has `plugin.json` at its root. GitHub updates do not refresh an installed ChatGPT snapshot: update the existing Portable Agent Skills plugin with the new ZIP, then start a new chat.
 
 ## Optional i-have-adhd formatting
 
@@ -82,3 +83,11 @@ No upstream hooks, runtime dependencies, site files, external fonts, or generate
 ## Imozuru research skill
 
 Imozuru is included from https://github.com/MaryCache/imozuru at commit 808407e501bc5a1e596655b0a6d62e1f3b20ba1b, with its MIT license. The skill traces sources and includes Python scripts for retrieval, citation checking, and reports. Script execution, network access, PDF tools and OCR depend on the host; report when scripted checks and reports were not run. GitHub is the source; the cloud plugin is updated separately from the reviewed package.
+
+## Skill authoring
+
+Use [skill-authoring](plugins/portable-agent-skills/skills/skill-authoring/SKILL.md) to create, revise, or evaluate an agent skill. The Japanese guide separates two questions: did the agent select the right skill, and did the skill improve the result? Use the [comparison card](plugins/portable-agent-skills/skills/skill-authoring/templates/check.md) to test intended requests, similar but out-of-scope requests, missing information, and a held-out example.
+
+Example: “Use skill-authoring to revise my caption skill. It invents results for apparatus diagrams. Suggest a minimal change and tests for both diagrams and data plots. Do not edit files.”
+
+The guide works without scripts or MCP. Hermes-specific tools and imozuru are optional. See the [design references](plugins/portable-agent-skills/skills/skill-authoring/references/basis.md) and the [MIT license for this skill](plugins/portable-agent-skills/skills/skill-authoring/LICENSE).
